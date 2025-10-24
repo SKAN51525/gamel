@@ -1,0 +1,547 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no" />
+<title>VLeshku</title>
+<link href="https://fonts.googleapis.com/css2?family=Press+Start+2P&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --accent:#ffb14b;
+    --dark: #0b0b0b;
+    --panel: rgba(0,0,0,0.45);
+    --white:#ffffff;
+  }
+  html,body{
+    height:100%;
+    margin:0;
+    background:#000;
+    overflow:hidden;
+    font-family:Inter, Arial, sans-serif;
+  }
+  #gameWrap{
+    width:100vw;
+    height:100vh;
+    overflow:hidden;
+    display:flex;
+    align-items:center;
+    justify-content:center;
+    background:#000;
+  }
+  #game{
+    position:relative;
+    width:100%;
+    height:100%;
+    overflow:hidden;
+    touch-action:manipulation;
+  }
+
+  /* фон на весь экран */
+  #bg{
+    position:absolute;
+    inset:0;
+    background:url('facade.jpg') center/cover no-repeat;
+    z-index:1;
+  }
+  #bgShade{
+    position:absolute;
+    inset:0;
+    background:linear-gradient(to top, rgba(0,0,0,0.55), rgba(0,0,0,0.1));
+    z-index:2;
+  }
+
+  /* слой врагов за игроком */
+  #backLayer{
+    position:absolute;
+    inset:0;
+    z-index:3;
+    pointer-events:none;
+  }
+
+  /* игрок */
+  #player{
+    position:absolute;
+    left:50%;
+    transform:translateX(-50%);
+    bottom:0;
+    width:39vw; /* Увеличен в 1.3 раза */
+    height:auto;
+    max-width:390px; /* Увеличен в 1.3 раза */
+    z-index:9;
+    pointer-events:none;
+    user-select:none;
+    -webkit-user-drag:none;
+  }
+
+  /* враги */
+  .enemy{
+    position:absolute;
+    pointer-events:auto;
+    z-index:3;
+    user-select:none;
+    -webkit-user-drag:none;
+    transform-origin:center center;
+    transition:transform 120ms ease, opacity 120ms linear;
+    will-change:transform,opacity,left,top;
+    cursor:pointer;
+    animation: popIn 0.3s ease-out;
+  }
+
+  @keyframes popIn {
+    0% { transform: scale(0.5) rotate(0deg); opacity: 0; }
+    100% { transform: scale(1) rotate(var(--rotate-deg)); opacity: 1; }
+  }
+
+  /* вспышка */
+  #flash{
+    position:absolute;
+    inset:0;
+    z-index:20;
+    pointer-events:none;
+    background:radial-gradient(ellipse at center, rgba(255,255,255,0.9), rgba(255,255,255,0.6));
+    opacity:0;
+    transition:opacity 0.25s ease;
+  }
+  #flash.on{opacity:0.85;}
+
+  /* HUD */
+  #hud{
+    position:absolute;
+    top:2vh;
+    left:50%;
+    transform:translateX(-50%);
+    z-index:12;
+    display:flex;
+    justify-content:space-around;
+    align-items:center;
+    width:90%;
+    color:var(--white);
+    background:transparent;
+    padding:1vh 0;
+    font-family:'Press Start 2P', monospace;
+    font-size:3vw;
+  }
+  .hud-item{
+    display:flex;
+    flex-direction:column;
+    align-items:center;
+    gap:0.2em;
+  }
+  .icon{
+    font-size:1.5em;
+  }
+  .label{
+    font-size:0.8em;
+    opacity:0.9;
+  }
+
+  #hint{
+    position:absolute;
+    bottom:2vh;
+    left:50%;
+    transform:translateX(-50%);
+    z-index:12;
+    background:rgba(0,0,0,0.45);
+    color:#fff;
+    padding:0.8vh 2vw;
+    border-radius:20px;
+    font-size:3vw;
+    text-align:center;
+  }
+
+  /* overlay */
+  #overlay{
+    position:absolute;
+    inset:0;
+    z-index:30;
+    display:flex;
+    align-items:center;
+    justify-content:center;
+    background:linear-gradient(rgba(0,0,0,0.55), rgba(0,0,0,0.65));
+    font-family:'Press Start 2P', monospace;
+    color:var(--white);
+    flex-direction:column;
+    gap:18px;
+    padding:20px;
+    box-sizing:border-box;
+  }
+  .bigText{font-size:6vw;text-align:center;}
+  .desc{font-family:Arial, sans-serif;font-size:3vw;opacity:0.9;text-align:center;max-width:80vw;}
+  .bigBtn{
+    background:linear-gradient(180deg,#ffd36a,#ff8b4b);
+    border-radius:12px;
+    padding:12px 26px;
+    color:#111;
+    cursor:pointer;
+    border:none;
+    font-family:'Press Start 2P',monospace;
+    font-size:4vw;
+    box-shadow:0 10px 30px rgba(0,0,0,0.45);
+  }
+  #endPanel{display:none;flex-direction:column;align-items:center;gap:8px;}
+
+  /* Мобильная адаптация в приоритете */
+  @media (max-width: 600px), (orientation: portrait) {
+    #player {
+      height: calc(100vh * 2 / 3 * 1.3); /* Увеличен в 1.3 раза */
+      width: auto;
+      max-width: none;
+      bottom: 0;
+    }
+    #hud {
+      font-size: 4vw;
+      top: 1vh;
+      width: 95%;
+    }
+    .icon {
+      font-size: 6vw;
+    }
+    #hint {
+      font-size: 5vw;
+      bottom: 1vh;
+      padding: 1vh 4vw;
+    }
+    .bigText {
+      font-size: 10vw;
+    }
+    .desc {
+      font-size: 5vw;
+      max-width: 90vw;
+    }
+    .bigBtn {
+      font-size: 6vw;
+      padding: 3vh 6vw;
+      border-radius: 16px;
+    }
+    #overlay {
+      gap: 2vh;
+      padding: 2vh;
+    }
+  }
+
+  /* Дополнительная адаптация для планшетов */
+  @media (min-width: 601px) and (max-width: 1024px) and (orientation: landscape) {
+    #player {
+      height: calc(100vh * 2 / 3 * 1.3);
+      width: auto;
+      max-width: 80vw;
+      bottom: 0;
+    }
+    #hud {
+      font-size: 3vw;
+      width: 85%;
+    }
+    #hint {
+      font-size: 3vw;
+    }
+    .bigText {
+      font-size: 6vw;
+    }
+    .desc {
+      font-size: 3vw;
+    }
+    .bigBtn {
+      font-size: 4vw;
+      padding: 2vh 5vw;
+    }
+  }
+
+  /* Адаптация для десктопов */
+  @media (min-width: 1025px) {
+    #player {
+      height: calc(100vh * 2 / 3 * 1.3);
+      width: auto;
+      max-width: 50vw;
+      bottom: 0;
+    }
+    #hud {
+      font-size: 2vw;
+      width: 70%;
+    }
+    #hint {
+      font-size: 2vw;
+    }
+    .bigText {
+      font-size: 4vw;
+    }
+    .desc {
+      font-size: 2vw;
+    }
+    .bigBtn {
+      font-size: 2.5vw;
+      padding: 1vh 3vw;
+    }
+  }
+
+  /* Улучшения для удобства: плавные переходы, тени */
+  #player, .enemy {
+    transition: transform 0.2s ease;
+  }
+  .bigBtn:hover {
+    transform: scale(1.05);
+    box-shadow: 0 15px 40px rgba(0,0,0,0.55);
+  }
+  #hud {
+    background: var(--panel);
+    border-radius: 20px;
+    box-shadow: 0 4px 20px rgba(0,0,0,0.3);
+  }
+  #hint {
+    box-shadow: 0 4px 15px rgba(0,0,0,0.4);
+  }
+</style>
+</head>
+<body>
+<div id="gameWrap">
+  <div id="game">
+    <div id="bg"></div>
+    <div id="bgShade"></div>
+    <div id="backLayer"></div>
+    <img id="player" src="player.png" alt="player">
+    <div id="flash"></div>
+
+<div id="hud">
+  <div class="hud-item">
+    <span class="icon">&#x1F44A;</span>
+    <span id="hits">0</span>
+  </div>
+  <div class="hud-item">
+    <span class="icon">&#x1F48E;</span>
+    <span class="label">Лучшее</span>
+    <span id="best">0</span>
+  </div>
+  <div class="hud-item">
+    <span class="icon">&#x231B;</span>
+    <span id="timerBubble">30.0</span>
+  </div>
+</div>
+<div id="hint">Попади в меня</div>
+
+<div id="overlay">
+  <div id="startPanel">
+    
+    <button class="bigBtn" id="startBtn">НАЧАТЬ ИГРУ</button>
+    <div class="desc"></div>
+  </div>
+  <div id="endPanel">
+    <div class="bigText">ВАШ РЕЗУЛЬТАТ</div>
+    <div id="resultValue" style="font-size:20px;font-weight:900">0</div>
+    <button class="bigBtn" id="restartBtn">НАЧАТЬ ЗАНОВО</button>
+  </div>
+</div>
+<script>
+const PLAYER_SRC = 'player.png';
+const ENEMY_SRC  = 'enemy.png';
+const BOSS_SRC   = 'boss.png';
+const GAME_TIME  = 30.0;
+const ENEMY_LIFE_MS = 1000;
+const FLASH_MS = 300;
+const MIN_SPAWN_BASE = 600;
+const MAX_SPAWN_BASE = 950;
+const MAX_ONSCREEN = 3;
+
+const game = document.getElementById('game');
+const backLayer = document.getElementById('backLayer');
+const player = document.getElementById('player');
+const flash = document.getElementById('flash');
+const hitsEl = document.getElementById('hits');
+const bestEl = document.getElementById('best');
+const timerEl = document.getElementById('timerBubble');
+const overlay = document.getElementById('overlay');
+const startPanel = document.getElementById('startPanel');
+const endPanel = document.getElementById('endPanel');
+const startBtn = document.getElementById('startBtn');
+const restartBtn = document.getElementById('restartBtn');
+const resultValue = document.getElementById('resultValue');
+const hint = document.getElementById('hint');
+
+let hits = 0;
+let best = parseInt(localStorage.getItem('vbudku_best') || '0', 10);
+bestEl.textContent = best;
+let usingBoss = false;
+let running = false;
+let timeLeft = GAME_TIME;
+let spawnTimeout = null;
+let timerInterval = null;
+
+function rand(min,max){return min + Math.random()*(max-min);}
+
+/* Звук */
+const AudioCtx = window.AudioContext || window.webkitAudioContext;
+const audioCtx = AudioCtx ? new AudioCtx() : null;
+function playHitSound(){
+  if(!audioCtx) return;
+  const o=audioCtx.createOscillator(), g=audioCtx.createGain();
+  o.type='sawtooth';
+  o.frequency.setValueAtTime(880-Math.min(hits*12,600),audioCtx.currentTime);
+  g.gain.setValueAtTime(0.0001,audioCtx.currentTime);
+  g.gain.exponentialRampToValueAtTime(0.16,audioCtx.currentTime+0.01);
+  g.gain.exponentialRampToValueAtTime(0.001,audioCtx.currentTime+0.16);
+  o.connect(g); g.connect(audioCtx.destination);
+  o.start(); o.stop(audioCtx.currentTime+0.18);
+  if ('vibrate' in navigator) {
+    navigator.vibrate(50); // Вибрация на мобильных при попадании
+  }
+}
+
+/* вспышка */
+function showFlash(){
+  flash.classList.add('on');
+  setTimeout(()=>flash.classList.remove('on'), FLASH_MS);
+}
+
+/* враги */
+function spawnEnemy(){
+  if(!running) return;
+  const onScreen = backLayer.querySelectorAll('.enemy').length;
+  const currentMaxOnscreen = Math.min(MAX_ONSCREEN + Math.floor(hits / 10), 6); // Увеличение максимума на экране с прогрессом
+  if(onScreen >= currentMaxOnscreen) return;
+
+  const img = document.createElement('img');
+  img.className='enemy';
+  img.src=usingBoss?BOSS_SRC:ENEMY_SRC;
+  img.style.opacity='0';
+  img.style.transform='scale(0.8)';
+
+  img.onload=()=>{
+    const gRect=game.getBoundingClientRect();
+    const pRect=player.getBoundingClientRect();
+    const isPortrait = gRect.width < gRect.height;
+    const frac = isPortrait ? 0.15 : 0.10; /* Один размер для boss и enemy */
+    const scaleFactor = isPortrait ? 1.8 : 1.2;
+    const enemyW = gRect.width * frac * scaleFactor;
+    const enemyH = enemyW * (img.naturalHeight / img.naturalWidth);
+    img.style.width = enemyW + 'px';
+    img.style.height = enemyH + 'px';
+    img.style.setProperty('--rotate-deg', rand(-15,15) + 'deg');
+
+    const pTop = pRect.top - gRect.top;
+    const pH = pRect.height;
+    const pLeft = pRect.left - gRect.left;
+    const pWidth = pRect.width;
+    const topMin = pTop - pH * 0.1; // Уменьшено, чтобы не появлялись слишком высоко над игроком
+    const topMax = pTop + pH * 0.4 - enemyH;
+    let top = rand(topMin, topMax);
+    if (top < pTop - enemyH * 0.5) top = pTop - enemyH * 0.5; // Гарантия не выше головы
+
+    const side = Math.random() < 0.5 ? -1 : 1;
+    const offsetX = side * rand(0, enemyW * 1.0); /* Уменьшен минимальный offset для касания */
+    const baseX = (pRect.left + pRect.right) / 2 - gRect.left + offsetX - enemyW / 2;
+    let left = Math.max(5, Math.min(gRect.width - enemyW - 5, baseX));
+
+    // Проверка на касание и корректировка позиции
+    const enemyRect = { left, top, right: left + enemyW, bottom: top + enemyH };
+    const playerRect = { left: pLeft, top: pTop, right: pLeft + pWidth, bottom: pTop + pH };
+    if (enemyRect.right < playerRect.left || enemyRect.left > playerRect.right ||
+        enemyRect.bottom < playerRect.top || enemyRect.top > playerRect.bottom) {
+      // Корректировка, если не пересекаются: сдвигаем ближе к центру
+      left += side * (enemyW * 0.5);
+      left = Math.max(5, Math.min(gRect.width - enemyW - 5, left));
+    }
+
+    img.style.left = left + 'px';
+    img.style.top = top + 'px';
+
+    requestAnimationFrame(()=>{
+      img.style.opacity='1';
+      img.style.transform='scale(1)';
+    });
+
+    const life = setTimeout(()=>{
+      img.style.opacity = '0';
+      setTimeout(()=>img.remove(), 150);
+    }, ENEMY_LIFE_MS);
+
+    img.addEventListener('click', ev=>{
+      ev.stopPropagation();
+      clearTimeout(life);
+      playHitSound(); showFlash();
+      img.style.opacity = '0';
+      img.style.transform = 'scale(1.2)';
+      setTimeout(()=>img.remove(), 150);
+      hits++;
+      if (hits >= 10 && !usingBoss) { usingBoss = true; showHint('БОСС!'); }
+      updateHUD();
+    });
+    backLayer.appendChild(img);
+  };
+}
+
+function scheduleSpawn(){
+  if(!running) return;
+  const progressFactor = 1 - ( (GAME_TIME - timeLeft) / GAME_TIME ); // Прогресс от 0 до 1
+  const minSpawn = MIN_SPAWN_BASE - (MIN_SPAWN_BASE * 0.4 * (hits / 20)); // Уменьшение задержки с хитами
+  const maxSpawn = MAX_SPAWN_BASE - (MAX_SPAWN_BASE * 0.4 * (hits / 20));
+  const delay = Math.round(rand(Math.max(200, minSpawn), Math.max(300, maxSpawn)));
+  spawnTimeout = setTimeout(()=>{
+    spawnEnemy(); scheduleSpawn();
+  }, delay);
+}
+
+function updateHUD(){
+  hitsEl.textContent = hits;
+  bestEl.textContent = best;
+}
+
+let hintTimer = null;
+function showHint(text){
+  const prev = hint.textContent;
+  hint.textContent = text;
+  clearTimeout(hintTimer);
+  hintTimer = setTimeout(()=> hint.textContent = prev, 1600);
+}
+
+function startGame(){
+  if(audioCtx && audioCtx.state === 'suspended') audioCtx.resume().catch(()=>{});
+  hits = 0; usingBoss = false; timeLeft = GAME_TIME; running = true;
+  updateHUD();
+  overlay.style.display = 'none';
+  timerEl.textContent = timeLeft.toFixed(1);
+  timerInterval = setInterval(()=>{
+    timeLeft -= 0.1;
+    timerEl.textContent = timeLeft.toFixed(1);
+    if (timeLeft <= 0) {
+      clearInterval(timerInterval);
+      setTimeout(endGame, 80);
+    }
+  }, 100);
+  spawnEnemy(); scheduleSpawn();
+}
+
+function endGame(){
+  running = false;
+  clearTimeout(spawnTimeout);
+  clearInterval(timerInterval);
+  document.querySelectorAll('.enemy').forEach(e => e.remove());
+  overlay.style.display = 'flex';
+  startPanel.style.display = 'none';
+  endPanel.style.display = 'flex';
+  resultValue.textContent = hits;
+  if (hits > best) {
+    best = hits;
+    localStorage.setItem('vbudku_best', best);
+  }
+  updateHUD();
+  if ('vibrate' in navigator) {
+    navigator.vibrate([100, 50, 100]); // Вибрация при конце игры
+  }
+}
+
+startBtn.onclick = startGame;
+restartBtn.onclick = startGame;
+
+game.addEventListener('click', ()=>{
+  showHint('Попади в меня');
+  if(audioCtx && audioCtx.state === 'suspended') audioCtx.resume().catch(()=>{});
+});
+
+player.src = PLAYER_SRC;
+updateHUD();
+overlay.style.display = 'flex';
+startPanel.style.display = 'flex';
+endPanel.style.display = 'none';
+</script>
+</div>
+</div>
+</body>
+</html>
